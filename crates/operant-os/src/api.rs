@@ -412,8 +412,10 @@ mod tests {
     /// api_version = 4 must not turn org mode off — v4 is accepted BEFORE it
     /// exists (the cross-repo order: operant knows 4 first, the kernel
     /// migrates second; a v4 kernel against a v3-only runtime would have
-    /// gone dark on the live box). A version beyond the known set still
-    /// refuses: stale view shapes must never be read through.
+    /// gone dark on the live box). v5 is the same rule met from the other
+    /// side: the live kernel published it and this runtime refused it until
+    /// iter-2782. A version beyond the known set still refuses: stale view
+    /// shapes must never be read through.
     #[test]
     fn a_v4_kernel_is_read_and_an_unknown_still_refuses() {
         let dir = tempfile::tempdir().unwrap();
@@ -441,6 +443,13 @@ mod tests {
         );
 
         seed("5");
+        let v5 = HolonApi::open(&home);
+        assert!(
+            v5.is_ok(),
+            "a v5 kernel must keep org mode on — the taxonomy migration is additive: {v5:?}"
+        );
+
+        seed("6");
         let refused = HolonApi::open(&home);
         assert!(
             refused.is_err(),

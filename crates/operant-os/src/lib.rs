@@ -47,7 +47,13 @@ pub mod tools;
 /// cross-repo order is operant-knows-4 FIRST, kernel-migrates SECOND — a
 /// kernel that bumps to v4 against a runtime that does not know it turns
 /// org mode off on the live box.
-pub const KNOWN_API_VERSIONS: &[&str] = &["1", "2", "3", "4"];
+/// v5 (the capability taxonomy, kernel migration 0021) is accepted because it
+/// is ADDITIVE — `unit_services` gains `kind`/`function`/`utility` and the
+/// `api_services` view is recreated with those columns appended; a v4-era
+/// consumer reading by name sees the same rows. Measured 2026-12-01: the live
+/// instance publishes 5, and every `operant org holon` view refused until this
+/// build knew it.
+pub const KNOWN_API_VERSIONS: &[&str] = &["1", "2", "3", "4", "5"];
 
 /// Errors surfaced by the org-runtime seam. Degrade, don't die: every consumer
 /// turns these into a doctor line or a helpful error, never a dead turn.
