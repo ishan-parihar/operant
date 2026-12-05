@@ -101,7 +101,7 @@ fn string_leaves_reaches_every_leaf() {
 
     let leaves = op.string_leaves();
     assert!(
-        leaves.iter().any(|s| *s == "alpha") && leaves.iter().any(|s| *s == "beta"),
+        leaves.contains(&"alpha") && leaves.contains(&"beta"),
         "string_leaves must reach nested children, got {leaves:?}"
     );
 }
