@@ -477,6 +477,92 @@ impl OperantAgent {
         (before, after)
     }
 
+    /// Q6 ruling (2026-12-05): the autocompactor MOUNTS at agent turn end
+    /// with the marker default. After a terminal reply, when the STORED
+    /// conversation crosses the soft threshold (40% of the window), fold its
+    /// oldest completed exchanges into markers — the same `micro_compact`
+    /// fold `compact_history_now` and the build-time micro-compaction run —
+    /// so the next turn's request starts under budget instead of discovering
+    /// the pressure mid-request.
+    ///
+    /// Unlike the build-time path this is NOT opt-in: the mount is the
+    /// ruling. `with_turn_end_autocompact(false)` is the disarm. The fold
+    /// mutates the store, not a built request, and does NOT arm
+    /// `explicit_bust` — an automatic fold never claims rewrite permission;
+    /// the threshold is the trigger, exactly as the build-time fold's doc
+    /// argues.
+    pub async fn maybe_autocompact_turn_end(&self) {
+        use crate::context_management as cm;
+        if !self.turn_end_autocompact {
+            return;
+        }
+        let window = self.effective_context_window();
+        if window == 0 {
+            return;
+        }
+        let soft = window * cm::MICRO_COMPACTION_THRESHOLD_PERCENT / 100;
+        // Fold to a TARGET below the threshold, not to the threshold itself —
+        // landing exactly on it re-triggers on the next turn's append, which
+        // makes a rewrite sticky (same reasoning as the build-time fold).
+        let headroom = soft * cm::MICRO_COMPACTION_FOLD_HEADROOM_PERCENT / 100;
+        let target = soft.saturating_sub(headroom).max(1);
+        let estimated = {
+            let conv = self.conversation.read().await;
+            cm::estimate_total_tokens(&conv)
+        };
+        if estimated <= soft {
+            return;
+        }
+        let (before, tokens_before, folds) = {
+            let mut conv = self.conversation.write().await;
+            let before = conv.len();
+            let tokens_before = cm::estimate_total_tokens(&conv);
+            let mut folds = 0usize;
+            while cm::estimate_total_tokens(&conv) > target {
+                let len = conv.len();
+                if cm::micro_compact(
+                    &mut conv,
+                    cm::MICRO_COMPACTION_HEAD_KEEP,
+                    cm::MICRO_COMPACTION_TAIL_KEEP,
+                    cm::MICRO_COMPACTION_FOLD_MAX_CHARS,
+                )
+                .is_none()
+                    || conv.len() >= len
+                {
+                    break;
+                }
+                folds += 1;
+            }
+            (before, tokens_before, folds)
+        };
+        if folds == 0 {
+            return;
+        }
+        // Bump the epoch ONLY when something folded — an unconditional bump
+        // makes every rewind mark look folded when it is not (same rule the
+        // build-time fold states at its own bump site).
+        self.bump_conv_epoch(); // (plan 05) non-append mutation
+        let conv = self.conversation.read().await;
+        let after = conv.len();
+        let tokens_after = cm::estimate_total_tokens(&conv);
+        drop(conv);
+        self.emit(AgentEvent::CompactionStarted { tokens_before })
+            .await;
+        self.emit(AgentEvent::CompactionCompleted {
+            tokens_before,
+            tokens_after,
+            messages_before: before,
+            messages_after: after,
+        })
+        .await;
+        tracing::info!(
+            folds,
+            estimated_before = estimated,
+            soft_threshold = soft,
+            "Turn-end autocompactor folded the oldest exchanges below the soft threshold"
+        );
+    }
+
     /// Clear the conversation for the **current session** and reset per-session
     /// state. Called on /new, /reset, and session switches.
     ///

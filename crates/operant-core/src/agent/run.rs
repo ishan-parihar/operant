@@ -767,6 +767,12 @@ impl OperantAgent {
                 attribution,
             );
         }
+
+        // Q6 ruling (2026-12-05): the autocompactor mounts at turn end. Every
+        // terminal reply — normal, grace, circuit-breaker — ends here, so
+        // this is the one seam that sees them all exactly once. The fold
+        // itself is threshold-gated and a no-op for sessions under it.
+        self.maybe_autocompact_turn_end().await;
     }
 
     /// End a turn that ran out of room — and keep it alive when it can.

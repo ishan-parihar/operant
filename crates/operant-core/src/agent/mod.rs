@@ -675,6 +675,13 @@ pub struct OperantAgent {
     /// of the batch preflight ladder. Unarmed = the conversation store is
     /// never mutated by compaction, byte-for-byte.
     micro_compaction: bool,
+    /// Turn-end autocompactor (Q6 ruling, 2026-12-05): mounted by default.
+    /// After every terminal reply, folds the STORED conversation's oldest
+    /// exchanges into markers once it crosses the soft threshold (40% of the
+    /// window) — the same marker fold `micro_compaction` runs at build time,
+    /// run at turn end so the next turn's request starts under budget.
+    /// `with_turn_end_autocompact(false)` disarms it.
+    turn_end_autocompact: bool,
     /// Plan 06 P1: the previous request's fingerprint, for the natural-bust
     /// check. `None` until the first request is built.
     bust_state: std::sync::Mutex<Option<crate::context_management::BustFingerprint>>,
@@ -2753,9 +2760,10 @@ mod tests {
         // Absolute per-test path -- a bare relative filename resolves against a
         // process cwd this test deliberately moves, so it landed inside `work`
         // and was then removed by the tempdir drop.
-        let db = Database::init(
-            std::env::temp_dir().join(format!("test_r07_context_gate_{}.sqlite", std::process::id())),
-        )
+        let db = Database::init(std::env::temp_dir().join(format!(
+            "test_r07_context_gate_{}.sqlite",
+            std::process::id()
+        )))
         .unwrap();
         let agent = OperantAgent::new(
             AgentConfig::default(),
@@ -5809,6 +5817,8 @@ mod tests {
     }
 
     /// Agent wired to an event channel, for tests that inspect emissions.
+    static NEXT_TEST_DB: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
     fn agent_with_event_rx() -> (OperantAgent, mpsc::Receiver<AgentEvent>) {
         use crate::agent::clients::openai::OpenAIModelClient;
         use crate::client::OpenAIClient;
@@ -6033,6 +6043,76 @@ mod tests {
         // Idempotent once nothing more folds.
         let (again_before, again_after) = agent.compact_history_now().await;
         assert_eq!(again_before, again_after);
+    }
+
+    /// Q6 ruling (2026-12-05): the autocompactor mounts at agent turn end
+    /// with the marker default — the stored conversation folds once it
+    /// crosses the soft threshold, and `with_turn_end_autocompact(false)`
+    /// is the disarm.
+    #[tokio::test]
+    async fn turn_end_autocompactor_folds_past_the_soft_threshold() {
+        use crate::agent::clients::openai::OpenAIModelClient;
+        use crate::client::OpenAIClient;
+        let (event_tx, _rx) = mpsc::channel::<AgentEvent>(256);
+        let build = |armed: bool| {
+            OperantAgent::with_events(
+                AgentConfig {
+                    // Small explicit window: 40% soft = 6 400 tokens, reachable
+                    // with a few dozen marker-sized exchanges.
+                    context_window: 16_000,
+                    ..AgentConfig::default()
+                },
+                Box::new(OpenAIModelClient::new(OpenAIClient::new(
+                    crate::client::ClientConfig::default(),
+                ))),
+                ToolRegistry::new(Duration::from_secs(1)),
+                Arc::new(
+                    Database::init(std::env::temp_dir().join(format!(
+                        "test_autocompact_db_{}_{}.sqlite",
+                        std::process::id(),
+                        NEXT_TEST_DB.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                    )))
+                    .unwrap(),
+                ),
+                event_tx.clone(),
+            )
+            .with_turn_end_autocompact(armed)
+        };
+        let agent = build(true);
+        for i in 0..40 {
+            agent
+                .add_message(Message::user(format!("question {i} {}", "x".repeat(800))))
+                .await;
+            agent
+                .add_message(Message::assistant(format!(
+                    "answer {i} {}",
+                    "y".repeat(800)
+                )))
+                .await;
+        }
+        assert_eq!(agent.conversation().await.len(), 80);
+        agent.maybe_autocompact_turn_end().await;
+        let folded = agent.conversation().await.len();
+        assert!(
+            folded < 80,
+            "turn-end fold must shrink the store: 80 -> {folded}"
+        );
+
+        // Disarmed: the same oversized store is left untouched.
+        let agent = build(false);
+        for i in 0..40 {
+            agent
+                .add_message(Message::user(format!("question {i} {}", "x".repeat(800))))
+                .await;
+            agent
+                .add_message(Message::assistant(format!(
+                    "answer {i} {}",
+                    "y".repeat(800)
+                )))
+                .await;
+        }
+        agent.maybe_autocompact_turn_end().await;
+        assert_eq!(agent.conversation().await.len(), 80);
     }
 
     #[test]

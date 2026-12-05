@@ -123,6 +123,7 @@ impl OperantAgent {
             unattended: false,
             guardian_llm: crate::approval::guardian_enabled(),
             micro_compaction: crate::context_management::micro_compaction_enabled(),
+            turn_end_autocompact: true,
             bust_state: std::sync::Mutex::new(None),
             explicit_bust: std::sync::atomic::AtomicBool::new(false),
             session_allowlist: Arc::new(std::sync::RwLock::new(std::collections::HashSet::new())),
@@ -238,6 +239,7 @@ impl OperantAgent {
             unattended: false,
             guardian_llm: crate::approval::guardian_enabled(),
             micro_compaction: crate::context_management::micro_compaction_enabled(),
+            turn_end_autocompact: true,
             bust_state: std::sync::Mutex::new(None),
             explicit_bust: std::sync::atomic::AtomicBool::new(false),
             session_allowlist: Arc::new(std::sync::RwLock::new(std::collections::HashSet::new())),
@@ -524,6 +526,14 @@ impl OperantAgent {
     /// (`OPERANT_MICRO_COMPACTION`).
     pub fn with_micro_compaction(mut self, armed: bool) -> Self {
         self.micro_compaction = armed;
+        self
+    }
+
+    /// Arm/disarm the turn-end autocompactor — the Q6 mount. Default armed;
+    /// the test/programmatic override for callers that need the store left
+    /// untouched across turns.
+    pub fn with_turn_end_autocompact(mut self, armed: bool) -> Self {
+        self.turn_end_autocompact = armed;
         self
     }
 
