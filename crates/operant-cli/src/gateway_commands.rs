@@ -919,6 +919,45 @@ pub fn handle_command(cmd_name: &str, _args: &str, ctx: &CommandContext<'_>) -> 
         // ── Session ──────────────────────────────────────────────────
         "new" => {
             let mut msg = String::from("🔄 **Starting a new session.** Previous conversation cleared.");
+            // Q6 ruling (2026-12-05): /new DISCARDS the persisted transcript —
+            // wipe means wipe; history returns only via explicit session
+            // resume of sessions that were not wiped. Resolve the outgoing
+            // conversation BEFORE the row is closed and the pin/row
+            // overwritten below (same precedence the turn path uses: pin →
+            // persisted row → derived), then delete its stored transcript so
+            // `/resume` cannot reach it.
+            let outgoing = ctx
+                .session_pins
+                .as_ref()
+                .and_then(|pins| pins.get(ctx.session_key))
+                .or_else(|| {
+                    ctx.gateway
+                        .and_then(|gw| gw.get_persistent_sessions())
+                        .and_then(|store| {
+                            store
+                                .entry_for_source(ctx.platform, ctx.user_id, ctx.channel_id)
+                                .and_then(|entry| {
+                                    store.conversation_id(&entry.session_key).ok().flatten()
+                                })
+                        })
+                })
+                .unwrap_or_else(|| {
+                    crate::gateway_runner::derived_gateway_session_id(ctx.session_key)
+                });
+            match operant_core::database::Database::init(ctx.config.database_path.clone()) {
+                Ok(db) => match db.delete_session(&outgoing) {
+                    Ok(0) => {}
+                    Ok(n) => {
+                        tracing::debug!(rows = n, session = %outgoing, "gateway /new discarded persisted transcript")
+                    }
+                    Err(e) => {
+                        tracing::warn!(session = %outgoing, error = %e, "gateway /new could not delete the persisted transcript")
+                    }
+                },
+                Err(e) => {
+                    tracing::warn!(error = %e, "gateway /new could not open the database to discard the transcript")
+                }
+            }
             if let Some(gateway) = ctx.gateway
                 && let Some(store) = gateway.get_persistent_sessions()
             {
