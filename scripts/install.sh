@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Install script for Operant
 # Builds the release binary and installs it per-user (~/.local/bin)
-# Usage: curl -fsSL https://raw.githubusercontent.com/ishan-parihar/operant/master/scripts/install.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/ishan-parihar/operant/main/scripts/install.sh | bash
 set -euo pipefail
 IFS=$'\n\t'
 

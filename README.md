@@ -22,9 +22,15 @@
 ## Quick start
 
 ```bash
+# Prebuilt binary — Linux x86_64, v0.3.0:
+curl -fsSL https://github.com/ishan-parihar/operant/releases/download/v0.3.0/operant-linux-x86_64.tar.gz -o operant.tar.gz
+echo "3b5efe2a42e96915f4a8f61b426676ef1b5dd00c39bba56bbb1c7da5a5d97d47  operant.tar.gz" | sha256sum -c -
+tar xzf operant.tar.gz && install -m 755 operant ~/.local/bin/operant
+
+# From source — other platforms, or latest main:
 git clone https://github.com/ishan-parihar/operant.git && cd operant
 
-./scripts/install.sh          # release build → /usr/local/bin/operant
+./scripts/install.sh          # release build → ~/.local/bin/operant
 # or: scripts/build.sh --release
 
 operant setup                 # interactive wizard: provider, memory, TTS, gateway
