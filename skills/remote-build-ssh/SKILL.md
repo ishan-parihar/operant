@@ -25,7 +25,7 @@ curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloud
 
 | Resource | Value |
 |----------|-------|
-| Host | `home-ssh.ishanparihar.com` |
+| Host | `<TUNNEL_HOST>` |
 | User | `ishanp` |
 | OS | Linux (x86_64, CachyOS/Arch) |
 | CPU | 24 cores |
@@ -38,26 +38,26 @@ curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloud
 
 **AI agents cannot interact within SSH sessions.** Every command must be a self-contained SSH call.
 
-**Required: Always use ProxyCommand with cloudflared access.** Direct SSH to `home-ssh.ishanparihar.com` will fail with "Cannot assign requested address" because the hostname resolves via Cloudflare Tunnel, not DNS.
+**Required: Always use ProxyCommand with cloudflared access.** Direct SSH to `<TUNNEL_HOST>` will fail with "Cannot assign requested address" because the hostname resolves via Cloudflare Tunnel, not DNS.
 
 ```bash
 # CORRECT — works every time:
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'YOUR_COMMAND_HERE'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'YOUR_COMMAND_HERE'
 
 # WRONG — will fail:
-ssh ishanp@home-ssh.ishanparihar.com 'YOUR_COMMAND_HERE'
+ssh ishanp@<TUNNEL_HOST> 'YOUR_COMMAND_HERE'
 ```
 
 For multi-step operations, chain with `&&`:
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cd /path/to/project && git pull && cargo build --release'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cd /path/to/project && git pull && cargo build --release'
 ```
 
 Or use a heredoc-style approach for complex scripts:
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'bash -s' << 'REMOTE_SCRIPT'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'bash -s' << 'REMOTE_SCRIPT'
 cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project
 git pull --ff-only
 source scripts/setup-build-env.sh 2>/dev/null || export LIBCLANG_PATH=/usr/lib CARGO_INCREMENTAL=0
@@ -65,21 +65,21 @@ cargo build --release
 REMOTE_SCRIPT
 ```
 
-## Setup for VPS (RackNerd)
+## Setup for VPS (VPS)
 
-The RackNerd VPS (`nerd@107.173.144.77:25897`) has cloudflared installed. From the VPS:
+The VPS VPS (`<SSH_USER>@<VPS_IP>:<VPS_PORT>`) has cloudflared installed. From the VPS:
 
 ```bash
 # Install cloudflared if not present
 which cloudflared || (curl -L https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared)
 
 # Test connectivity
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'echo TUNNEL_OK && hostname'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'echo TUNNEL_OK && hostname'
 
 # Add to ~/.ssh/config for convenience
 cat >> ~/.ssh/config << 'EOF'
 Host build-machine
-    HostName home-ssh.ishanparihar.com
+    HostName <TUNNEL_HOST>
     User ishanp
     ProxyCommand cloudflared access ssh --hostname %h
     StrictHostKeyChecking accept-new
@@ -96,31 +96,31 @@ For ANY Rust project on the build machine:
 ### Option 1: One-shot build (recommended)
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && git pull --ff-only && source scripts/setup-build-env.sh 2>/dev/null || export LIBCLANG_PATH=/usr/lib CARGO_INCREMENTAL=0 && cargo build --release 2>&1'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && git pull --ff-only && source scripts/setup-build-env.sh 2>/dev/null || export LIBCLANG_PATH=/usr/lib CARGO_INCREMENTAL=0 && cargo build --release 2>&1'
 ```
 
 ### Option 2: Clone and build a new project
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS && git clone https://github.com/your-org/your-project.git && cd your-project && cargo build --release 2>&1'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS && git clone https://github.com/your-org/your-project.git && cd your-project && cargo build --release 2>&1'
 ```
 
 ### Option 3: Build specific package only (faster)
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && git pull --ff-only && cargo build --release -p your-package 2>&1'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && git pull --ff-only && cargo build --release -p your-package 2>&1'
 ```
 
 ### Option 4: Check only (fastest, no binary produced)
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && cargo check --workspace 2>&1'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && cargo check --workspace 2>&1'
 ```
 
 ### Option 5: Run tests
 
 ```bash
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && cargo test --workspace 2>&1'
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cd /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project && cargo test --workspace 2>&1'
 ```
 
 ## Retrieving Built Binaries
@@ -129,10 +129,10 @@ After a successful build, copy the binary back to your machine:
 
 ```bash
 # Via scp (note: scp also needs ProxyCommand)
-scp -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com:/home/ishanp/Documents/GitHub/MY-PROJECTS/your-project/target/release/your-binary .
+scp -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST>:/home/ishanp/Documents/GitHub/MY-PROJECTS/your-project/target/release/your-binary .
 
 # Or use ssh to cat the binary (for smaller binaries)
-ssh -o ProxyCommand="cloudflared access ssh --hostname home-ssh.ishanparihar.com" -o StrictHostKeyChecking=accept-new ishanp@home-ssh.ishanparihar.com 'cat /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project/target/release/your-binary' > your-binary
+ssh -o ProxyCommand="cloudflared access ssh --hostname <TUNNEL_HOST>" -o StrictHostKeyChecking=accept-new ishanp@<TUNNEL_HOST> 'cat /home/ishanp/Documents/GitHub/MY-PROJECTS/your-project/target/release/your-binary' > your-binary
 chmod +x your-binary
 ```
 
@@ -165,7 +165,7 @@ source scripts/setup-build-env.sh
 which cloudflared
 
 # Test cloudflared access directly
-cloudflared access ssh --hostname home-ssh.ishanparihar.com
+cloudflared access ssh --hostname <TUNNEL_HOST>
 
 # Check if the tunnel is up (from the build machine if you have other access)
 systemctl status cloudflared
